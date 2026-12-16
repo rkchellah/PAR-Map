@@ -442,7 +442,7 @@ export default function MapPage() {
         </div>
 
         <div style={{ padding: '10px 16px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
-          <span style={{ fontFamily: 'DM Mono', fontSize: 9.5, color: T.muted, letterSpacing: '0.02em' }}>ECS Fintech · Lusaka</span>
+          <span style={{ fontFamily: 'DM Mono', fontSize: 9.5, color: T.muted, letterSpacing: '0.02em' }}>PAR Map · Lusaka</span>
           {parFilter && (
             <button onClick={() => setParFilter('')}
               style={{ fontSize: 10.5, color: T.primary, background: T.primaryDim, border: 'none', borderRadius: 5, padding: '3px 9px', cursor: 'pointer', fontFamily: 'Manrope', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}
