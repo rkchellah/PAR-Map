@@ -122,11 +122,3 @@ SUPABASE_SERVICE_ROLE_KEY=    # server only, used by src/lib/supabaseAdmin.ts
 ```
 
 The three `NEXT_PUBLIC_` values end up in the browser, which is expected. The service-role key must only be used on the server. See `BUG_LOG.md` for why.
-
----
-
-## Known gaps
-
-- The map is public, and the layer, buffer and team tables accept writes from anyone with the public key. The next step is admin-only write policies and a login for the map.
-- Customer counts and search run in the browser. For much larger data, they should move into SQL.
-- There are no automated tests yet.
