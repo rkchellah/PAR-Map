@@ -1,35 +1,35 @@
 # PAR Map
 
-One map, in a browser, for tracking who's overdue and where they are.
+One map, in a browser, showing where customers are and how long it's been since they last bought pellets.
 
-Territory management and loan portfolio tracking tools like Google Maps, QGIS, and Google Earth were either too limited or too heavy for what I needed. Google Maps polygons worked but couldn't be shared reliably. QGIS produced good output but required installation on every machine. A Python script generating KMZ files got closer but created more workflows than it solved.
+Field teams needed to see customers, local agents and Area Circle boundaries on one map, but the data lived in spreadsheets. I tried Google Maps (too little control over imported data), Google Earth (hard to share safely) and QGIS (good output, but it only lived on my laptop). A Python script that generated KMZ files got closer, but it added more steps than it saved.
 
 I needed one tool, in a browser, that anyone could open without installing anything.
 
 So I built PAR Map.
 
+> **Demo data:** the customer names in this repo are made up for demonstration.
+
 ---
 
 ## What it does
 
-Open the app and you see Lusaka. Every customer is a dot on the map, coloured by their PAR status (how overdue their loan is):
+Open the app and you see Lusaka. Every customer is a dot on the map, coloured by their PAR status, which is how long it's been since their last pellet purchase:
 
-- **Green** — on time
-- **Yellow** — 1 to 30 days overdue
-- **Orange** — 31 to 60 days overdue
-- **Red** — 61 to 90 days overdue
-- **Dark red** — over 90 days overdue
-
-You see the whole portfolio at a glance, without opening a single spreadsheet.
+- **Green**: ONTIME, bought recently
+- **Yellow**: PAR 1-30, 1 to 30 days since the last purchase
+- **Orange**: PAR 31-60
+- **Red**: PAR 61-90
+- **Dark red**: PAR 90+, more than 90 days. The field team visits these customers first.
 
 From there you can:
 
-- **Filter** by PAR status to focus on just the customers who need attention
-- **Search** by name, phone number, or contract reference to find one customer instantly
-- **See territory boundaries and area circles** on the same map, so field agents know exactly where they're working
-- **Upload a new PAR CSV** each week and the map updates for everyone — no Excel files emailed around, no one waiting on a report
+- **Filter** by PAR status, with a live count of customers in each group
+- **Search** by contract reference, name or phone number. A single match flies the map to that customer.
+- **See Area Circle boundaries and buffer circles** on the same map, grouped by team
+- **Upload a new PAR CSV each week** and the map updates for everyone. No Excel files emailed around.
 
-Signing in unlocks the **admin dashboard**, where an admin can upload boundary layers, manage buffer circles, and refresh the weekly customer data.
+Signing in as an admin unlocks the **admin dashboard**, where you can upload boundary layers (KMZ, KML or GeoJSON), generate buffer circles from a CSV of points, manage teams and refresh the weekly customer data.
 
 ---
 
@@ -38,38 +38,26 @@ Signing in unlocks the **admin dashboard**, where an admin can upload boundary l
 ```bash
 git clone <this-repo>
 cd PAR-Map
-
 npm install
-
-cp .env.example .env.local
-# fill in the values — see "Environment variables" below
-
-npm run dev
-# app runs at http://localhost:3000, and redirects straight to /map
+cp .env.example .env.local   # fill in the values below
+npm run dev                  # http://localhost:3000, redirects to /map
 ```
 
 ## Deploying
 
-The app is built to deploy on Vercel:
-
-- Connect the repo to a Vercel project
-- Add all four environment variables under Project → Environment Variables
-- Every push to `main` triggers a new build automatically
+Built for Vercel: connect the repo, add the four environment variables, and every push to `main` deploys.
 
 ---
 
-## How sign-in works
+## How sign-in and access work
 
-Only the `/admin` page needs a login. The map itself is public.
+The map is public. Only `/admin` needs a login (email and password, or Google, through Supabase Auth). Admin access is checked three times:
 
-When someone visits `/admin`, a small piece of code called **middleware** runs first, before the page loads. It checks the visitor's browser for a valid Supabase session cookie:
+1. **`middleware.ts`** runs before `/admin` loads. No session, so it redirects to `/login`.
+2. **`admin.tsx`** (through `useAuth`) loads your `profiles.role` and only shows the dashboard to `admin`.
+3. **`/api/customers/sync` and `/api/customers/clear`** verify your login token on the server and check `role = 'admin'` before touching any data.
 
-- **No cookie** → sent to `/login`, and back to `/admin` automatically after signing in
-- **Valid cookie** → the admin page loads
-
-Sign-in itself supports email/password or "Continue with Google." Either way, once Supabase confirms who you are, the app checks your role in the database — only accounts marked `admin` can actually use the dashboard; everyone else is treated as a regular user.
-
-This check happens twice, on purpose: once quickly at the edge (middleware, "is there a session at all?") and once properly inside the admin page itself ("is this session actually an admin?"). That split keeps the site fast for everyone while still keeping the dashboard locked down.
+The first two only decide which page you see. The third is the real lock: customer data is only ever written from the server, using the service-role key, which never reaches the browser.
 
 ---
 
@@ -78,18 +66,16 @@ This check happens twice, on purpose: once quickly at the edge (middleware, "is 
 | Layer | Technology |
 |---|---|
 | Framework | Next.js 15 (Pages Router) |
-| Database | Supabase (PostgreSQL + Row Level Security) |
-| Map | Mapbox + Leaflet + React-Leaflet |
-| File parsing | JSZip (KMZ), PapaParse (CSV) |
+| Database | Supabase (PostgreSQL, Auth, Storage, Row Level Security) |
+| Map | Leaflet + React-Leaflet, Mapbox tiles, canvas renderer |
+| File parsing | PapaParse (CSV), JSZip (KMZ) |
 | Deployment | Vercel |
 
 ---
 
 ## What I learned building this
 
-A handful of bugs weren't obvious and took real time to track down — things like Leaflet crashing the server build, an auth check firing before the login had actually finished, and a service-role database key that could have accidentally shipped to the browser.
-
-The full write-up, in plain English, is in [`BUG_LOG.md`](./BUG_LOG.md).
+Some bugs took real time to track down: Leaflet crashing the server build, a login check firing before the session was ready, and a service-role key that could have ended up in the browser. The full write-up, in plain English, is in [`BUG_LOG.md`](./BUG_LOG.md).
 
 ---
 
@@ -98,28 +84,30 @@ The full write-up, in plain English, is in [`BUG_LOG.md`](./BUG_LOG.md).
 ```
 src/
 ├── components/
-│   ├── Map.tsx              # Leaflet map — canvas renderer for performance
-│   ├── PopupCard.tsx        # Customer detail popup
-│   ├── OnboardingGuide.tsx  # First-time user walkthrough
-│   └── NavIcons.tsx         # Icon components
+│   ├── Map.tsx               # Leaflet map, client-only, canvas renderer
+│   ├── PopupCard.tsx         # Customer detail card
+│   ├── OnboardingGuide.tsx   # First-time admin walkthrough
+│   └── NavIcons.tsx, icons.tsx
 ├── lib/
-│   ├── supabase.ts          # Supabase client (browser + lazy admin client)
-│   ├── useAuth.ts           # Auth hook — user, profile, isAdmin
-│   ├── layerService.ts      # KMZ boundary layer persistence
-│   └── customerService.ts   # Customer data fetch
+│   ├── supabase.ts           # Browser Supabase client (one shared instance)
+│   ├── supabaseAdmin.ts      # Service-role client, refuses to run in the browser
+│   ├── useAuth.ts            # Current user, profile, isAdmin
+│   ├── customerService.ts    # CSV mapping, fetch customers, call sync/clear APIs
+│   └── layerService.ts       # Boundary and buffer layers
 ├── pages/
-│   ├── map.tsx               # PAR portfolio map (the app's home page)
-│   ├── admin.tsx              # Admin dashboard
-│   ├── login.tsx              # Sign-in
-│   ├── register.tsx           # Self-registration
-│   ├── forgot-password.tsx    # Password reset
-│   └── auth/callback.tsx      # Google OAuth redirect handler
-├── middleware.ts             # Edge session check that guards /admin
-├── types/
-│   └── par.ts                # Customer types and PAR colour system
+│   ├── map.tsx               # The map (home page)
+│   ├── admin.tsx             # Admin dashboard
+│   ├── login.tsx, register.tsx, forgot-password.tsx
+│   ├── auth/callback.tsx     # Google sign-in redirect
+│   └── api/customers/
+│       ├── sync.ts           # Replace customer data (admin only, server side)
+│       └── clear.ts          # Delete customer data (admin only, server side)
+├── middleware.ts             # Session check before /admin
+├── types/par.ts              # Customer types, PAR colours, counts
 └── utils/
-    ├── kmzParser.ts           # KMZ/KML/GeoJSON parsing
-    └── parHelpers.ts          # PAR status helpers
+    ├── kmzParser.ts          # KMZ/KML to GeoJSON
+    └── parHelpers.ts         # Marker colour and size
+supabase/migrations/          # Layer, buffer and team tables, storage policies
 ```
 
 ---
@@ -127,10 +115,18 @@ src/
 ## Environment variables
 
 ```bash
-NEXT_PUBLIC_MAPBOX_TOKEN=
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
+NEXT_PUBLIC_MAPBOX_TOKEN=
+SUPABASE_SERVICE_ROLE_KEY=    # server only, used by src/lib/supabaseAdmin.ts
 ```
 
-The service role key is only ever used on the server — never import it into a page or component. See `BUG_LOG.md` for why that matters.
+The three `NEXT_PUBLIC_` values end up in the browser, which is expected. The service-role key must only be used on the server. See `BUG_LOG.md` for why.
+
+---
+
+## Known gaps
+
+- The map is public, and the layer, buffer and team tables accept writes from anyone with the public key. The next step is admin-only write policies and a login for the map.
+- Customer counts and search run in the browser. For much larger data, they should move into SQL.
+- There are no automated tests yet.
