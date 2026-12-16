@@ -2,8 +2,8 @@
 
 ## Overview
 
-PAR Map is a Next.js 15 app for ECS Fintech Lusaka field teams.
-It visualises weekly loan portfolio data on an interactive Mapbox map of Lusaka,
+PAR Map is a Next.js 15 app for field teams in Lusaka.
+It visualises weekly PAR data (days since each customer last bought pellets) on an interactive Mapbox map of Lusaka,
 with persistent boundary layers stored in Supabase and an admin dashboard
 protected by Supabase Auth (email/password + Google OAuth).
 
@@ -212,7 +212,7 @@ Admin uploads a KMZ in **Boundary Layers**. `layerService.uploadLayer()` stores 
 
 ### Weekly Customer Data
 
-A data analyst exports PAR CSV from the loan system and uploads it in **Customer Data**. The app maps CSV headers to table columns (`contract_reference`, `customer`, `contact_number`, …) and `POST /api/customers/sync` replaces the `customers` table. The map reads that table and colours dots by PAR status; `PAR 90+` is treated as a priority visit.
+A data analyst exports PAR CSV from the customer system and uploads it in **Customer Data**. The app maps CSV headers to table columns (`contract_reference`, `customer`, `contact_number`, …) and `POST /api/customers/sync` replaces the `customers` table. The map reads that table and colours dots by PAR status; `PAR 90+` is treated as a priority visit.
 
 ### Buffer Circles
 
